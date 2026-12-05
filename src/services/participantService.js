@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../config/supabase';
 
-const GUEST_ID_KEY = '@gather_guest_id';
+const GUEST_PARTICIPANTS_KEY = '@gather_guest_participants';
 
-// Shared Supabase schema table names
 const PARTICIPANTS_TABLE = 'participants';
 const AVAILABILITY_TABLE = 'availability';
 
@@ -21,13 +20,25 @@ function isMissingSchemaObjectError(error) {
     );
 }
 
-export async function getOrCreateGuestId() {
-    let guestId = await AsyncStorage.getItem(GUEST_ID_KEY);
-    if (!guestId) {
-        guestId = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-        await AsyncStorage.setItem(GUEST_ID_KEY, guestId);
+async function getStoredGuestMap() {
+    try {
+        const raw = await AsyncStorage.getItem(GUEST_PARTICIPANTS_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch {
+        return {};
     }
-    return guestId;
+}
+
+async function saveStoredGuestParticipantId(eventId, participantId) {
+    if (!eventId || !participantId) return;
+    const map = await getStoredGuestMap();
+    map[eventId] = participantId;
+    await AsyncStorage.setItem(GUEST_PARTICIPANTS_KEY, JSON.stringify(map));
+}
+
+async function getStoredGuestParticipantId(eventId) {
+    const map = await getStoredGuestMap();
+    return map[eventId] || null;
 }
 
 export async function getCurrentUser() {
@@ -70,7 +81,6 @@ export async function findEventByCode(code) {
 
 export async function getExistingParticipant(eventId, { asGuest = false } = {}) {
     const user = await getCurrentUser();
-    const guestId = await getOrCreateGuestId();
 
     if (!asGuest && user?.id) {
         const { data, error } = await supabase
@@ -80,17 +90,23 @@ export async function getExistingParticipant(eventId, { asGuest = false } = {}) 
             .eq('user_id', user.id)
             .maybeSingle();
 
-        return { data, error, user, guestId };
+        return { data, error, user };
+    }
+
+    const storedGuestParticipantId = await getStoredGuestParticipantId(eventId);
+    if (!storedGuestParticipantId) {
+        return { data: null, error: null, user };
     }
 
     const { data, error } = await supabase
         .from(PARTICIPANTS_TABLE)
         .select('*')
         .eq('event_id', eventId)
-        .eq('guest_id', guestId)
+        .eq('id', storedGuestParticipantId)
+        .eq('is_guest', true)
         .maybeSingle();
 
-    return { data, error, user, guestId };
+    return { data, error, user };
 }
 
 export async function joinEventAsParticipant({ eventId, displayName, asGuest = false }) {
@@ -111,10 +127,10 @@ export async function joinEventAsParticipant({ eventId, displayName, asGuest = f
     if (existingResult.data) {
         const existing = existingResult.data;
 
-        if (existing.display_name !== trimmedName) {
+        if (existing.full_name !== trimmedName) {
             const { data: updated, error: updateError } = await supabase
                 .from(PARTICIPANTS_TABLE)
-                .update({ display_name: trimmedName })
+                .update({ full_name: trimmedName })
                 .eq('id', existing.id)
                 .select()
                 .single();
@@ -123,17 +139,27 @@ export async function joinEventAsParticipant({ eventId, displayName, asGuest = f
                 return { data: null, error: updateError };
             }
 
+            if (updated?.is_guest) {
+                await saveStoredGuestParticipantId(eventId, updated.id);
+            }
+
             return { data: updated, error: null };
+        }
+
+        if (existing?.is_guest) {
+            await saveStoredGuestParticipantId(eventId, existing.id);
         }
 
         return { data: existing, error: null };
     }
 
+    const isGuestJoin = asGuest || !existingResult.user;
+
     const payload = {
         event_id: eventId,
-        display_name: trimmedName,
-        user_id: !asGuest && existingResult.user ? existingResult.user.id : null,
-        guest_id: asGuest || !existingResult.user ? existingResult.guestId : null
+        full_name: trimmedName,
+        user_id: isGuestJoin ? null : existingResult.user.id,
+        is_guest: isGuestJoin
     };
 
     const { data, error } = await supabase
@@ -145,6 +171,10 @@ export async function joinEventAsParticipant({ eventId, displayName, asGuest = f
     if (error && error.code === '23505') {
         const retry = await getExistingParticipant(eventId, { asGuest });
         return { data: retry.data, error: retry.error };
+    }
+
+    if (!error && data?.is_guest) {
+        await saveStoredGuestParticipantId(eventId, data.id);
     }
 
     return { data, error };
@@ -165,8 +195,6 @@ export async function getParticipantEventView(eventId) {
     }
 
     const user = await getCurrentUser();
-    const guestId = await getOrCreateGuestId();
-
     let participant = null;
 
     if (user?.id) {
@@ -179,14 +207,18 @@ export async function getParticipantEventView(eventId) {
         participant = authPart || null;
     }
 
-    if (!participant && guestId) {
-        const { data: guestPart } = await supabase
-            .from(PARTICIPANTS_TABLE)
-            .select('*')
-            .eq('event_id', eventId)
-            .eq('guest_id', guestId)
-            .maybeSingle();
-        participant = guestPart || null;
+    if (!participant) {
+        const storedGuestParticipantId = await getStoredGuestParticipantId(eventId);
+        if (storedGuestParticipantId) {
+            const { data: guestPart } = await supabase
+                .from(PARTICIPANTS_TABLE)
+                .select('*')
+                .eq('event_id', eventId)
+                .eq('id', storedGuestParticipantId)
+                .eq('is_guest', true)
+                .maybeSingle();
+            participant = guestPart || null;
+        }
     }
 
     let availabilityRows = [];
@@ -202,7 +234,6 @@ export async function getParticipantEventView(eventId) {
         availabilityRows = availData || [];
     }
 
-    // Normalize boolean is_available for screens that check status or is_available
     const normalizedAvailability = availabilityRows.map(row => ({
         ...row,
         status: row.is_available ? 'available' : 'unavailable'
@@ -218,7 +249,9 @@ export async function getParticipantEventView(eventId) {
                 ...event,
                 time_options: sortedOptions
             },
-            participant,
+            participant: participant
+                ? { ...participant, display_name: participant.full_name }
+                : null,
             availabilityRows: normalizedAvailability,
             hasSubmittedAvailability: normalizedAvailability.length > 0
         },
@@ -261,14 +294,15 @@ export async function saveParticipantAvailability(participantId, availabilityByO
 
 export async function getJoinedEvents() {
     const user = await getCurrentUser();
-    const guestId = await getOrCreateGuestId();
+    const guestMap = await getStoredGuestMap();
+    const guestParticipantIds = Object.values(guestMap).filter(Boolean);
 
     const filters = [];
     if (user?.id) {
         filters.push(`user_id.eq.${user.id}`);
     }
-    if (guestId) {
-        filters.push(`guest_id.eq.${guestId}`);
+    if (guestParticipantIds.length > 0) {
+        filters.push(`id.in.(${guestParticipantIds.join(',')})`);
     }
 
     if (filters.length === 0) {
@@ -279,9 +313,9 @@ export async function getJoinedEvents() {
         .from(PARTICIPANTS_TABLE)
         .select(`
             id,
-            display_name,
+            full_name,
             user_id,
-            guest_id,
+            is_guest,
             event:events(*, time_options(*)),
             availability(*)
         `)
@@ -307,7 +341,7 @@ export async function getJoinedEvents() {
             ...row.event,
             isJoinedEvent: true,
             participantId: row.id,
-            participantName: row.display_name,
+            participantName: row.full_name,
             hasReplied,
             needsReply: row.event.status === 'open' && !hasReplied
         });
