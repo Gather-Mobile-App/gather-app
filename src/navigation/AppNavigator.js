@@ -14,6 +14,8 @@ import EventCodeScreen from '../screens/EventCodeScreen';
 import HomeScreen from '../screens/HomeScreen';
 import EventsScreen from '../screens/EventsScreen';
 import EventDetailsScreen from '../screens/EventDetailsScreen';
+import ParticipantEventScreen from '../screens/ParticipantEventScreen';
+import AvailabilityScreen from '../screens/AvailabilityScreen';
 
 // import pages for creating event
 import CreateEventScreen from '../screens/CreateEventScreen';
@@ -83,6 +85,18 @@ export default function AppNavigator() {
                 <Stack.Screen
                     name="EventDetails"
                     component={EventDetailsScreen}
+                />
+
+                {/* show participant view for joined event */}
+                <Stack.Screen
+                    name="ParticipantEvent"
+                    component={ParticipantEventScreen}
+                />
+
+                {/* select or edit participant availability */}
+                <Stack.Screen
+                    name="Availability"
+                    component={AvailabilityScreen}
                 />
 
                 {/* first step for new event */}

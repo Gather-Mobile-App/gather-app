@@ -15,6 +15,11 @@ export default function EventCard({ event, onPress }) {
     // check if event is confirmed
     const isConfirmed = event.status === 'confirmed';
 
+    // subtitle role for joined vs organized events
+    const roleText = event.isJoinedEvent
+        ? `Joined as ${event.participantName || 'Participant'}`
+        : 'You organize';
+
     return (
         <TouchableOpacity
             style={styles.card}
@@ -30,30 +35,38 @@ export default function EventCard({ event, onPress }) {
                     {event.title}
                 </Text>
 
-                {/* change status color based on event */}
-                <View style={styles.statusRow}>
+                {/* show reply badge when action needed, otherwise status */}
+                {event.needsReply ? (
+                    <View style={styles.replyBadge}>
+                        <Text style={styles.replyBadgeText}>
+                            Your reply needed
+                        </Text>
+                    </View>
+                ) : (
+                    <View style={styles.statusRow}>
 
-                    <View style={[
-                        styles.dot,
-                        {
-                            backgroundColor: isConfirmed
-                                ? colors.success
-                                : colors.primary
-                        }
-                    ]} />
+                        <View style={[
+                            styles.dot,
+                            {
+                                backgroundColor: isConfirmed
+                                    ? colors.success
+                                    : colors.primary
+                            }
+                        ]} />
 
-                    <Text style={[
-                        styles.status,
-                        {
-                            color: isConfirmed
-                                ? colors.success
-                                : colors.primary
-                        }
-                    ]}>
-                        {isConfirmed ? 'Confirmed' : 'Collecting'}
-                    </Text>
+                        <Text style={[
+                            styles.status,
+                            {
+                                color: isConfirmed
+                                    ? colors.success
+                                    : colors.primary
+                            }
+                        ]}>
+                            {isConfirmed ? 'Confirmed' : 'Collecting'}
+                        </Text>
 
-                </View>
+                    </View>
+                )}
 
             </View>
 
@@ -61,7 +74,7 @@ export default function EventCard({ event, onPress }) {
             <View style={styles.bottomRow}>
 
                 <Text style={styles.subtitle}>
-                    You organize
+                    {roleText}
                     {event.location ? ` · ${event.location}` : ''}
                 </Text>
 
@@ -102,6 +115,20 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '600',
         color: colors.textPrimary
+    },
+
+    // badge when participant reply is needed
+    replyBadge: {
+        backgroundColor: '#FEF3C7',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6
+    },
+
+    replyBadgeText: {
+        color: '#B45309',
+        fontSize: 11,
+        fontWeight: '600'
     },
 
     statusRow: {

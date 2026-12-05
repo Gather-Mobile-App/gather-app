@@ -17,6 +17,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { getMyEvents } from '../services/eventService';
+import { getJoinedEvents } from '../services/participantService';
 import { logoutUser } from '../services/authService';
 
 import EventCard from '../components/EventCard';
@@ -28,6 +29,9 @@ export default function HomeScreen({ navigation }) {
 
     // here we keep events from database
     const [events, setEvents] = useState([]);
+
+    // here we keep events user joined as participant
+    const [joinedEvents, setJoinedEvents] = useState([]);
 
     // loading for getting events
     const [loading, setLoading] = useState(true);
@@ -48,7 +52,10 @@ export default function HomeScreen({ navigation }) {
 
         try {
 
-            const result = await getMyEvents();
+            const [result, joinedResult] = await Promise.all([
+                getMyEvents(),
+                getJoinedEvents()
+            ]);
 
             // if we have error from database
             if (result.error) {
@@ -58,8 +65,31 @@ export default function HomeScreen({ navigation }) {
                 return;
             }
 
+            if (joinedResult.error) {
+
+                Alert.alert('Error', joinedResult.error.message);
+
+                return;
+            }
+
+            const ownedList = result.data || [];
+            const joinedList = joinedResult.data || [];
+
+            // merge owned and joined events without duplicating ids
+            const mergedById = new Map();
+            for (const ev of ownedList) {
+                mergedById.set(ev.id, ev);
+            }
+            for (const jev of joinedList) {
+                mergedById.set(jev.id, {
+                    ...(mergedById.get(jev.id) || {}),
+                    ...jev
+                });
+            }
+
             // put data in our events state
-            setEvents(result.data || []);
+            setEvents(Array.from(mergedById.values()));
+            setJoinedEvents(joinedList);
 
             console.log('Events from database:', result.data);
 
@@ -72,6 +102,11 @@ export default function HomeScreen({ navigation }) {
             setLoading(false);
         }
     }
+
+    // joined events waiting for participant reply
+    const actionNeededEvents = joinedEvents.filter(
+        event => event.needsReply
+    );
 
     // events still waiting for answers
     const collectingEvents = events.filter(
@@ -151,6 +186,13 @@ export default function HomeScreen({ navigation }) {
 
     // open details for selected event
     function openEvent(event) {
+
+        if (event.isJoinedEvent) {
+            navigation.navigate('ParticipantEvent', {
+                eventId: event.id
+            });
+            return;
+        }
 
         navigation.navigate('EventDetails', {
             eventId: event.id
@@ -315,7 +357,7 @@ export default function HomeScreen({ navigation }) {
 
                     <>
 
-                        {/* this part will use answers later */}
+                        {/* joined events needing participant reply */}
                         <View style={styles.sectionHeader}>
 
                             <Text style={styles.sectionTitle}>
@@ -323,18 +365,32 @@ export default function HomeScreen({ navigation }) {
                             </Text>
 
                             <Text style={styles.sectionCount}>
-                                0
+                                {actionNeededEvents.length}
                             </Text>
 
                         </View>
 
-                        <View style={styles.emptyBox}>
+                        {actionNeededEvents.map(event => (
 
-                            <Text style={styles.emptyText}>
-                                No actions needed
-                            </Text>
+                            <EventCard
+                                key={`action-${event.id}`}
+                                event={event}
+                                onPress={() => openEvent(event)}
+                            />
 
-                        </View>
+                        ))}
+
+                        {actionNeededEvents.length === 0 && (
+
+                            <View style={styles.emptyBox}>
+
+                                <Text style={styles.emptyText}>
+                                    No actions needed
+                                </Text>
+
+                            </View>
+
+                        )}
 
                         {/* events waiting for responses */}
                         <View style={styles.sectionHeader}>
