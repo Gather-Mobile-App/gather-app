@@ -20,6 +20,12 @@ import CreateEventScreen from '../screens/CreateEventScreen';
 import TimeOptionsScreen from '../screens/TimeOptionsScreen';
 import ShareEventCodeScreen from '../screens/ShareEventCodeScreen';
 
+// import organizer pages for results and confirmed time
+import ResultsScreen from '../screens/ResultsScreen';
+import ConfirmedScreen from '../screens/ConfirmedScreen';
+import CalendarScreen from '../screens/CalendarScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+
 // make stack for navigation
 const Stack = createNativeStackNavigator();
 
@@ -101,6 +107,30 @@ export default function AppNavigator() {
                 <Stack.Screen
                     name="ShareEventCode"
                     component={ShareEventCodeScreen}
+                />
+
+                {/* organizer sees answers and picks time */}
+                <Stack.Screen
+                    name="Results"
+                    component={ResultsScreen}
+                />
+
+                {/* final time after organizer confirms */}
+                <Stack.Screen
+                    name="Confirmed"
+                    component={ConfirmedScreen}
+                />
+
+                {/* month view with events */}
+                <Stack.Screen
+                    name="Calendar"
+                    component={CalendarScreen}
+                />
+
+                {/* user info and sign out */}
+                <Stack.Screen
+                    name="Profile"
+                    component={ProfileScreen}
                 />
 
                 {/* other pages will be added by team */}
