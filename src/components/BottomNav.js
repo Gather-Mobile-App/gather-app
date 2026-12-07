@@ -4,8 +4,7 @@ import {
     View,
     Text,
     TouchableOpacity,
-    StyleSheet,
-    Alert
+    StyleSheet
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -45,19 +44,8 @@ export default function BottomNav({ navigation, active }) {
             return;
         }
 
-        // these two pages are ready for now
-        if (name === 'Home' || name === 'Events') {
-
-            navigation.replace(name);
-
-        } else {
-
-            // other pages will be added by team
-            Alert.alert(
-                'Coming soon',
-                'This page will be added later.'
-            );
-        }
+        // all four tabs are ready now
+        navigation.replace(name);
     }
 
     return (

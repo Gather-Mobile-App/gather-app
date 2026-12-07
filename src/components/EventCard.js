@@ -10,10 +10,28 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import colors from '../theme/colors';
 
-export default function EventCard({ event, onPress }) {
+// count = { total, responded } and ready = true/false
+// both are optional so old screens still work
+export default function EventCard({ event, onPress, count, ready }) {
 
     // check if event is confirmed
     const isConfirmed = event.status === 'confirmed';
+
+    // text and color for status
+    let statusText = 'Collecting';
+    let statusColor = colors.primary;
+
+    if (isConfirmed) {
+        statusText = 'Confirmed';
+        statusColor = colors.success;
+    } else if (ready) {
+        statusText = 'Ready to confirm';
+    }
+
+    // how much of bar is filled
+    const progress = count && count.total
+        ? count.responded / count.total
+        : 0;
 
     return (
         <TouchableOpacity
@@ -35,22 +53,14 @@ export default function EventCard({ event, onPress }) {
 
                     <View style={[
                         styles.dot,
-                        {
-                            backgroundColor: isConfirmed
-                                ? colors.success
-                                : colors.primary
-                        }
+                        { backgroundColor: statusColor }
                     ]} />
 
                     <Text style={[
                         styles.status,
-                        {
-                            color: isConfirmed
-                                ? colors.success
-                                : colors.primary
-                        }
+                        { color: statusColor }
                     ]}>
-                        {isConfirmed ? 'Confirmed' : 'Collecting'}
+                        {statusText}
                     </Text>
 
                 </View>
@@ -73,6 +83,29 @@ export default function EventCard({ event, onPress }) {
                 />
 
             </View>
+
+            {/* bar for how many people answered */}
+            {count && count.total > 0 && (
+                <View style={styles.progressRow}>
+
+                    <View style={styles.progressTrack}>
+                        <View style={[
+                            styles.progressFill,
+                            {
+                                width: `${progress * 100}%`,
+                                backgroundColor: isConfirmed
+                                    ? colors.success
+                                    : colors.primary
+                            }
+                        ]} />
+                    </View>
+
+                    <Text style={styles.progressText}>
+                        {count.responded} of {count.total}
+                    </Text>
+
+                </View>
+            )}
 
         </TouchableOpacity>
     );
@@ -132,6 +165,32 @@ const styles = StyleSheet.create({
     subtitle: {
         flex: 1,
         fontSize: 12,
+        color: colors.textSecondary
+    },
+
+    progressRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginTop: 10
+    },
+
+    // grey line behind bar
+    progressTrack: {
+        flex: 1,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: colors.divider,
+        overflow: 'hidden'
+    },
+
+    progressFill: {
+        height: 4,
+        borderRadius: 2
+    },
+
+    progressText: {
+        fontSize: 11,
         color: colors.textSecondary
     }
 
