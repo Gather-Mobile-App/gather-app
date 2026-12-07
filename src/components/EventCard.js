@@ -17,6 +17,11 @@ export default function EventCard({ event, onPress, count, ready }) {
     // check if event is confirmed
     const isConfirmed = event.status === 'confirmed';
 
+    // subtitle role for joined vs organized events
+    const roleText = event.isJoinedEvent
+        ? `Joined as ${event.participantName || 'Participant'}`
+        : 'You organize';
+
     // text and color for status
     let statusText = 'Collecting';
     let statusColor = colors.primary;
@@ -48,22 +53,30 @@ export default function EventCard({ event, onPress, count, ready }) {
                     {event.title}
                 </Text>
 
-                {/* change status color based on event */}
-                <View style={styles.statusRow}>
+                {/* show reply badge when action needed, otherwise status */}
+                {event.needsReply ? (
+                    <View style={styles.replyBadge}>
+                        <Text style={styles.replyBadgeText}>
+                            Your reply needed
+                        </Text>
+                    </View>
+                ) : (
+                    <View style={styles.statusRow}>
 
-                    <View style={[
-                        styles.dot,
-                        { backgroundColor: statusColor }
-                    ]} />
+                        <View style={[
+                            styles.dot,
+                            { backgroundColor: statusColor }
+                        ]} />
 
-                    <Text style={[
-                        styles.status,
-                        { color: statusColor }
-                    ]}>
-                        {statusText}
-                    </Text>
+                        <Text style={[
+                            styles.status,
+                            { color: statusColor }
+                        ]}>
+                            {statusText}
+                        </Text>
 
-                </View>
+                    </View>
+                )}
 
             </View>
 
@@ -71,7 +84,7 @@ export default function EventCard({ event, onPress, count, ready }) {
             <View style={styles.bottomRow}>
 
                 <Text style={styles.subtitle}>
-                    You organize
+                    {roleText}
                     {event.location ? ` · ${event.location}` : ''}
                 </Text>
 
@@ -135,6 +148,20 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '600',
         color: colors.textPrimary
+    },
+
+    // badge when participant reply is needed
+    replyBadge: {
+        backgroundColor: '#FEF3C7',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6
+    },
+
+    replyBadgeText: {
+        color: '#B45309',
+        fontSize: 11,
+        fontWeight: '600'
     },
 
     statusRow: {

@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Import Supabase
 import { createClient } from '@supabase/supabase-js';
 
-// Get Supabase information from env file
+// Get Supabase information from .env file
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
 const supabaseKey =
