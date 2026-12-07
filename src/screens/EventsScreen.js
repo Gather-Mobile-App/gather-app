@@ -13,6 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { getMyEvents } from '../services/eventService';
+import {
+    getResponseCounts,
+    isReady
+} from '../services/resultsService';
 import EventCard from '../components/EventCard';
 import BottomNav from '../components/BottomNav';
 import colors from '../theme/colors';
@@ -21,6 +25,9 @@ export default function EventsScreen({ navigation }) {
 
     // here we keep all events
     const [events, setEvents] = useState([]);
+
+    // how many answered for each event
+    const [counts, setCounts] = useState({});
 
     // default filter is all
     const [filter, setFilter] = useState('All');
@@ -52,7 +59,16 @@ export default function EventsScreen({ navigation }) {
         }
 
         // put events in our state
-        setEvents(result.data || []);
+        const list = result.data || [];
+
+        setEvents(list);
+
+        // get answer counts for ready filter and bars
+        const newCounts = await getResponseCounts(
+            list.map(event => event.id)
+        );
+
+        setCounts(newCounts);
     }
 
     // here we filter events
@@ -63,9 +79,15 @@ export default function EventsScreen({ navigation }) {
             return true;
         }
 
-        // show events still open
+        // show events still open and not ready
         if (filter === 'Collecting') {
-            return event.status === 'open';
+            return event.status === 'open' &&
+                !isReady(event, counts[event.id]);
+        }
+
+        // show events organizer can confirm now
+        if (filter === 'Ready') {
+            return isReady(event, counts[event.id]);
         }
 
         // show confirmed events
@@ -73,7 +95,6 @@ export default function EventsScreen({ navigation }) {
             return event.status === 'confirmed';
         }
 
-        // ready part will be done later by team
         return false;
     });
 
@@ -132,6 +153,8 @@ export default function EventsScreen({ navigation }) {
 
                         <EventCard
                             event={item}
+                            count={counts[item.id]}
+                            ready={isReady(item, counts[item.id])}
                             onPress={() =>
 
                                 // send event id to details page

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 
 import {
     View,
@@ -14,8 +14,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { getEvent } from '../services/eventService';
+import {
+    getParticipants,
+    initials
+} from '../services/resultsService';
 import colors from '../theme/colors';
 
 export default function EventDetailsScreen({ navigation, route }) {
@@ -26,14 +31,18 @@ export default function EventDetailsScreen({ navigation, route }) {
     // keep event info here
     const [event, setEvent] = useState(null);
 
+    // people who joined this event
+    const [participants, setParticipants] = useState([]);
+
     const [loading, setLoading] = useState(true);
 
-    // load data when page open
-    useEffect(() => {
-
-        loadEvent();
-
-    }, [eventId]);
+    // load data every time page opens
+    // so it updates after confirming a time
+    useFocusEffect(
+        useCallback(() => {
+            loadEvent();
+        }, [eventId])
+    );
 
     // get event from database
     async function loadEvent() {
@@ -56,6 +65,11 @@ export default function EventDetailsScreen({ navigation, route }) {
             // put event data in state
             setEvent(result.data);
 
+            // get participants and their answers
+            const people = await getParticipants(eventId);
+
+            setParticipants(people.data);
+
         } catch (error) {
 
             Alert.alert('Error', 'Could not load event.');
@@ -65,6 +79,24 @@ export default function EventDetailsScreen({ navigation, route }) {
             // stop loading
             setLoading(false);
         }
+    }
+
+    // count people who answered
+    const respondedCount = participants.filter(
+        person => person.hasResponded
+    ).length;
+
+    const waitingCount = participants.length - respondedCount;
+
+    // text at top of card
+    let statusText = 'Collecting responses';
+
+    if (event?.status === 'confirmed') {
+        statusText = 'Confirmed';
+    } else if (participants.length && waitingCount === 0) {
+        statusText = 'Ready to confirm';
+    } else if (participants.length) {
+        statusText = `Waiting on ${waitingCount} of ${participants.length}`;
     }
 
     // copy code when user click
@@ -160,9 +192,7 @@ export default function EventDetailsScreen({ navigation, route }) {
 
                             {/* check event status */}
                             <Text style={styles.status}>
-                                ● {event.status === 'confirmed'
-                                ? 'Confirmed'
-                                : 'Collecting responses'}
+                                ● {statusText}
                             </Text>
 
                             <Text style={styles.title}>
@@ -295,16 +325,61 @@ export default function EventDetailsScreen({ navigation, route }) {
 
                         </View>
 
-                        {/* team will finish participant part later */}
+                        {/* people who joined and if they answered */}
                         <Text style={styles.sectionTitle}>
-                            Participants
+                            Participants · {respondedCount} of {participants.length} responded
                         </Text>
 
                         <View style={styles.card}>
 
-                            <Text style={styles.infoText}>
-                                Participant list not available yet.
-                            </Text>
+                            {participants.map(person => (
+
+                                <View
+                                    key={person.id}
+                                    style={styles.personRow}
+                                >
+
+                                    {/* circle with first letters */}
+                                    <View style={styles.avatar}>
+                                        <Text style={styles.avatarText}>
+                                            {initials(person.name)}
+                                        </Text>
+                                    </View>
+
+                                    <View style={{ flex: 1 }}>
+
+                                        <Text style={styles.personName}>
+                                            {person.name}
+                                        </Text>
+
+                                        {person.isGuest && (
+                                            <Text style={styles.infoText}>
+                                                Guest
+                                            </Text>
+                                        )}
+
+                                    </View>
+
+                                    <Text style={
+                                        person.hasResponded
+                                            ? styles.responded
+                                            : styles.pending
+                                    }>
+                                        {person.hasResponded
+                                            ? 'Responded'
+                                            : 'Pending'}
+                                    </Text>
+
+                                </View>
+
+                            ))}
+
+                            {/* nobody joined yet */}
+                            {!participants.length && (
+                                <Text style={styles.infoText}>
+                                    No one has joined yet. Share the code to invite people.
+                                </Text>
+                            )}
 
                         </View>
 
@@ -322,18 +397,22 @@ export default function EventDetailsScreen({ navigation, route }) {
                             </Text>
                         </TouchableOpacity>
 
-                        {/* results page is for next part */}
+                        {/* open results, or final time if confirmed */}
                         <TouchableOpacity
                             style={styles.button}
                             onPress={() =>
-                                Alert.alert(
-                                    'Coming soon',
-                                    'Results will be added in next part.'
+                                navigation.navigate(
+                                    event.status === 'confirmed'
+                                        ? 'Confirmed'
+                                        : 'Results',
+                                    { eventId: event.id }
                                 )
                             }
                         >
                             <Text style={styles.buttonText}>
-                                See results
+                                {event.status === 'confirmed'
+                                    ? 'View final time'
+                                    : 'See results'}
                             </Text>
                         </TouchableOpacity>
 
@@ -502,6 +581,45 @@ const styles = StyleSheet.create({
     buttonText: {
         color: '#FFFFFF',
         fontWeight: '600'
+    },
+
+    // one row for each participant
+    personRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 8
+    },
+
+    avatar: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: colors.primaryLight,
+        alignItems: 'center',
+        justifyContent: 'center'
+    },
+
+    avatarText: {
+        color: colors.primary,
+        fontSize: 12,
+        fontWeight: '700'
+    },
+
+    personName: {
+        fontSize: 14,
+        color: colors.textPrimary
+    },
+
+    responded: {
+        fontSize: 12,
+        color: colors.success,
+        fontWeight: '600'
+    },
+
+    pending: {
+        fontSize: 12,
+        color: colors.textSecondary
     },
 
     empty: {
